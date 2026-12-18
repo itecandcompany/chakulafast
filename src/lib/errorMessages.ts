@@ -68,7 +68,14 @@ function describe(error: unknown): string {
 export function toUserMessage(error: unknown, fallback: string = DEFAULT_FALLBACK): string {
   if (error) console.error("[chakulafast]", describe(error), error);
 
-  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : error && typeof error === "object" && "message" in error
+          ? String((error as { message?: unknown }).message ?? "")
+          : "";
   if (!raw) return fallback;
 
   if (SAFE_DB_MESSAGE_PREFIXES.some((safe) => raw.startsWith(safe))) return raw;

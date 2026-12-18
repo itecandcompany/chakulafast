@@ -25,7 +25,10 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm ci
+        # The optional Nitro peer uses a prerelease comparator that npm does
+        # not consider satisfied by the already-locked newer Nitro prerelease.
+        # Keep the locked dependency graph intact rather than force-upgrading it.
+        run: npm ci --legacy-peer-deps
 
       - name: Typecheck
         run: npm run typecheck

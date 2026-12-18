@@ -46,7 +46,14 @@ export async function checkKitchenSlot(
 
 /** The database raises this when the last slot went to someone else mid-checkout. */
 export function isKitchenFullError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err ?? "");
+  const message =
+    err && typeof err === "object" && "message" in err
+      ? String((err as { message?: unknown }).message ?? "")
+      : err instanceof Error
+        ? err.message
+        : typeof err === "string"
+          ? err
+          : "";
   return message.includes("KITCHEN_FULL");
 }
 
