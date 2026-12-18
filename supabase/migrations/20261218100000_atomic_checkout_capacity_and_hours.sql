@@ -451,7 +451,7 @@ BEGIN
     END IF;
   END IF;
 
-  INSERT INTO public.orders (
+  INSERT INTO public.orders AS created_order (
     customer_id, restaurant_id, arrival_mode, arrival_minutes, note,
     customer_phone, customer_lat, customer_lng, prep_minutes
   )
@@ -461,7 +461,7 @@ BEGIN
     NULLIF(btrim(COALESCE(_customer_phone, '')), ''),
     _customer_lat, _customer_lng, v_max_prep
   )
-  RETURNING id INTO v_order_id;
+  RETURNING created_order.id INTO v_order_id;
 
   INSERT INTO public.order_items (
     order_id, menu_item_id, name, unit_price, prep_minutes, qty
