@@ -26,6 +26,15 @@ You need Node 20+ and a free Supabase project.
 npm install
 ```
 
+For a clean install that exactly follows the committed lockfile (including the
+optional Nitro prerelease peer dependency used by the current Vite wrapper), use:
+
+```bash
+npm ci --legacy-peer-deps
+```
+
+The same install command is configured for Vercel and the GitHub Actions checks.
+
 ### 1. Create a Supabase project
 
 Go to [supabase.com/dashboard](https://supabase.com/dashboard), create a
@@ -401,13 +410,15 @@ in a Supabase Edge Function so the API key never reaches the browser.
 
 ## Deployment
 
-`vercel.json` installs with **`npm ci`, not `npm install`** — and that line is
-load-bearing. npm re-resolves peer ranges on `install`, and
-`@lovable.dev/vite-tanstack-config` asks for `peerOptional nitro >=3.0.260603-beta`.
-Under semver a range carrying a prerelease tag only matches prereleases of that
-same version tuple, so the pinned `nitro@3.0.260610-beta` is judged not to
-satisfy it and the install exits `ERESOLVE` before the build starts. `npm ci`
-installs the lockfile verbatim and never re-resolves.
+`vercel.json` and GitHub Actions use **`npm ci --legacy-peer-deps`** so the
+committed lockfile can be installed without re-resolving the optional Nitro
+prerelease peer range requested by `@lovable.dev/vite-tanstack-config`.
+This preserves the tested lockfile rather than changing Nitro to satisfy npm's
+strict prerelease comparison.
+
+The app pins `@tanstack/react-start@1.168.60`, the patched release required by
+Vercel's deployment security check. Do not bypass that check with the
+`DANGEROUSLY_DEPLOY_VULNERABLE_TANSTACK_START_XSS` environment variable.
 
 Note also that Vercel validates `vercel.json` with `additionalProperties: false`.
 There is no way to leave a comment in that file — an extra `_note` key makes the

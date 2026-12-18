@@ -635,6 +635,25 @@ export type Database = {
         Args: { _restaurant_id: string; _at?: string };
         Returns: boolean;
       };
+      place_order: {
+        Args: {
+          _restaurant: string;
+          _arrival_mode: string;
+          _arrival_minutes: number;
+          _note: string | null;
+          _customer_phone: string | null;
+          _customer_lat: number | null;
+          _customer_lng: number | null;
+          _items: Json;
+        };
+        Returns: {
+          id: string;
+          code: string;
+          expected_arrival_at: string;
+          prep_minutes: number;
+          total: number;
+        }[];
+      };
       registration_fee_tzs: {
         Args: Record<PropertyKey, never>;
         Returns: number;

@@ -29,6 +29,19 @@ const SAFE_DB_MESSAGE_PREFIXES = [
   "That dish is no longer on the menu",
   "That dish is out of stock right now",
   "That order no longer exists",
+  "You must sign in before placing an order",
+  "This restaurant is not accepting pre-orders right now",
+  "This restaurant is not open at the selected arrival time",
+  "Please choose an arrival time at least",
+  "Your basket is invalid",
+  "Your basket contains invalid items",
+  "Your basket has too many items",
+  "Your basket is empty",
+  "That dish is not available at this restaurant",
+  "Please provide a valid phone number",
+  "Location coordinates are invalid",
+  "A location is required for GPS arrival estimates",
+  "Arrival time and location cannot be changed after placing the order",
 ];
 
 /**
@@ -55,7 +68,14 @@ function describe(error: unknown): string {
 export function toUserMessage(error: unknown, fallback: string = DEFAULT_FALLBACK): string {
   if (error) console.error("[chakulafast]", describe(error), error);
 
-  const raw = error instanceof Error ? error.message : typeof error === "string" ? error : "";
+  const raw =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : error && typeof error === "object" && "message" in error
+          ? String((error as { message?: unknown }).message ?? "")
+          : "";
   if (!raw) return fallback;
 
   if (SAFE_DB_MESSAGE_PREFIXES.some((safe) => raw.startsWith(safe))) return raw;
