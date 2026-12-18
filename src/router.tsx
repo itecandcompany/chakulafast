@@ -2,7 +2,8 @@ import { createRouter, useRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 
 // eslint-disable-next-line react-refresh/only-export-components
-function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function DefaultErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
+  const displayError = error instanceof Error ? error : new Error(String(error ?? "Unknown error"));
   const router = useRouter();
 
   return (
@@ -39,14 +40,14 @@ function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => vo
          * Collapsed by default so a customer is not handed a stack trace, and
          * open in one click for anyone reporting a fault. This is a client-side
          * error object: it holds nothing the browser did not already have. */}
-        {error.message && (
+        {displayError.message && (
           <details className="mt-4 text-left">
             <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
               Show technical details
             </summary>
             <pre className="mt-2 max-h-56 overflow-auto rounded-md bg-muted p-3 font-mono text-xs text-destructive">
-              {error.message}
-              {error.stack ? `\n\n${error.stack}` : ""}
+              {displayError.message}
+              {displayError.stack ? `\n\n${displayError.stack}` : ""}
             </pre>
             <p className="mt-2 text-xs text-muted-foreground">
               Copy this when reporting the problem — it names the actual fault.
