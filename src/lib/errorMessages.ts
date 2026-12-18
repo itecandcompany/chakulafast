@@ -29,6 +29,19 @@ const SAFE_DB_MESSAGE_PREFIXES = [
   "That dish is no longer on the menu",
   "That dish is out of stock right now",
   "That order no longer exists",
+  "You must sign in before placing an order",
+  "This restaurant is not accepting pre-orders right now",
+  "This restaurant is not open at the selected arrival time",
+  "Please choose an arrival time at least",
+  "Your basket is invalid",
+  "Your basket contains invalid items",
+  "Your basket has too many items",
+  "Your basket is empty",
+  "That dish is not available at this restaurant",
+  "Please provide a valid phone number",
+  "Location coordinates are invalid",
+  "A location is required for GPS arrival estimates",
+  "Arrival time and location cannot be changed after placing the order",
 ];
 
 /**

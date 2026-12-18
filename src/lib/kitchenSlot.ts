@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { formatClock } from "@/lib/hours";
 
 export type KitchenSlot = {
   available: boolean;
@@ -57,5 +58,5 @@ export function isKitchenFullError(err: unknown): boolean {
  */
 export function arrivalClock(minutesFromNow: number): string {
   const at = new Date(Date.now() + minutesFromNow * 60_000);
-  return at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatClock(at);
 }

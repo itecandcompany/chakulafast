@@ -181,6 +181,10 @@ const en = {
   "arrival.gpsResult": "About {count} min away ({distance})",
   "arrival.gpsFailed": "Couldn't estimate — choose a time instead.",
   "arrival.custom": "Other",
+  "arrival.customMinutes": "Or choose an arrival time (minutes)",
+  "arrival.setCustom": "Set time",
+  "arrival.minimumLead": "Allow at least {count} minutes for the kitchen to cook this basket.",
+  "arrival.gpsTooSoon": "Your travel estimate is shorter than the cook time. Choose a later arrival.",
   "arrival.readyAt": "Ready at about {time}",
 
   "order.title": "Your orders",
@@ -430,6 +434,10 @@ const sw: Record<TKey, string> = {
   "arrival.gpsResult": "Takriban dakika {count} ({distance})",
   "arrival.gpsFailed": "Imeshindikana kukadiria — chagua muda badala yake.",
   "arrival.custom": "Nyingine",
+  "arrival.customMinutes": "Au chagua muda wa kufika (dakika)",
+  "arrival.setCustom": "Weka muda",
+  "arrival.minimumLead": "Ruhusu angalau dakika {count} kwa jiko kuandaa kikapu hiki.",
+  "arrival.gpsTooSoon": "Muda wa safari ni mfupi kuliko muda wa kupika. Chagua muda wa kufika baadaye.",
   "arrival.readyAt": "Tayari saa {time} hivi",
 
   "order.title": "Oda zako",
