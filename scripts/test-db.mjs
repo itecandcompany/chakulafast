@@ -1126,7 +1126,6 @@ check(readable.rows.length >= 1, "an admin can read the log");
 const hidden = await as("authenticated", customer.id, `select id from public.admin_actions`);
 check(hidden.rows.length === 0, "a customer sees none of it");
 
-
 console.log("\n=== transactional checkout and arrival protection ===");
 await asService();
 await db.exec(`update public.restaurant_hours
@@ -1140,7 +1139,10 @@ const overnightOpen = await one(
 const overnightClosed = await one(
   `select public.is_restaurant_open('${rest.id}', '2026-12-18 02:00:00+03'::timestamptz) o`,
 );
-check(overnightOpen.o === true, "an overnight kitchen remains open after midnight on the following weekday");
+check(
+  overnightOpen.o === true,
+  "an overnight kitchen remains open after midnight on the following weekday",
+);
 check(overnightClosed.o === false, "the scheduled closing instant is exclusive");
 
 await db.exec(`update public.restaurant_hours
