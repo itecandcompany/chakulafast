@@ -26,6 +26,15 @@ You need Node 20+ and a free Supabase project.
 npm install
 ```
 
+For a clean install that exactly follows the committed lockfile (including the
+optional Nitro prerelease peer dependency used by the current Vite wrapper), use:
+
+```bash
+npm ci --legacy-peer-deps
+```
+
+The same install command is configured for Vercel and the GitHub Actions checks.
+
 ### 1. Create a Supabase project
 
 Go to [supabase.com/dashboard](https://supabase.com/dashboard), create a
