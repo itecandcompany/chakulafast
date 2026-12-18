@@ -1126,6 +1126,178 @@ check(readable.rows.length >= 1, "an admin can read the log");
 const hidden = await as("authenticated", customer.id, `select id from public.admin_actions`);
 check(hidden.rows.length === 0, "a customer sees none of it");
 
+
+console.log("\n=== transactional checkout and arrival protection ===");
+await asService();
+// Use an all-day schedule so the tests are independent of runner timezone.
+await db.exec(\`update public.restaurant_hours
+  set opens_at = '00:00', closes_at = '00:00', is_closed = false
+  where restaurant_id = '\${rest.id}'\`);
+
+check(
+  await denied(
+    "authenticated",
+    customer.id,
+    \`insert into public.orders (customer_id, restaurant_id, arrival_minutes)
+     values ('\${customer.id}', '\${rest.id}', 60)\`,
+  ),
+  "customers cannot create an empty order outside the atomic checkout RPC",
+);
+
+const atomic = await as(
+  "authenticated",
+  customer.id,
+  \`select * from public.place_order(
+    '\${rest.id}', 'manual', 60, 'atomic checkout test', '0712345678', null, null,
+    jsonb_build_array(
+      jsonb_build_object('menu_item_id', '\${ugali.id}', 'qty', 2),
+      jsonb_build_object('menu_item_id', '\${soda.id}', 'qty', 1)
+    )
+  )\`,
+);
+check(atomic.rows.length === 1, "the authenticated customer can place one atomic pre-order");
+const atomicId = atomic.rows[0]?.id;
+const atomicTotals = await one(\`select subtotal, total, prep_minutes
+  from public.orders where id = '\${atomicId}'\`);
+const atomicLines = await one(\`select count(*)::int count
+  from public.order_items where order_id = '\${atomicId}'\`);
+check(
+  Number(atomicTotals.subtotal) === 17500 &&
+    Number(atomicTotals.total) === 17500 &&
+    atomicTotals.prep_minutes === 25,
+  "the transaction snapshots live dish prices and the true longest prep time",
+);
+check(atomicLines.count === 2, "both basket lines exist before the order transaction commits");
+
+check(
+  await denied(
+    "authenticated",
+    customer.id,
+    \`insert into public.order_items (order_id, menu_item_id, name, unit_price, qty)
+     values ('\${atomicId}', '\${ugali.id}', 'Tampered line', 1, 1)\`,
+  ),
+  "customers cannot append lines after the atomic order has been placed",
+);
+
+let tooSoon = false;
+try {
+  await as(
+    "authenticated",
+    customer.id,
+    \`select * from public.place_order(
+      '\${rest.id}', 'manual', 10, null, null, null, null,
+      jsonb_build_array(jsonb_build_object('menu_item_id', '\${ugali.id}', 'qty', 1))
+    )\`,
+  );
+} catch (e) {
+  tooSoon = /Please choose an arrival time at least/.test(e.message);
+}
+check(tooSoon, "checkout refuses an arrival earlier than the basket's cook time");
+
+let closedAtArrival = false;
+await asService();
+await db.exec(\`update public.restaurant_hours
+  set is_closed = true where restaurant_id = '\${rest.id}'\`);
+try {
+  await as(
+    "authenticated",
+    customer.id,
+    \`select * from public.place_order(
+      '\${rest.id}', 'manual', 60, null, null, null, null,
+      jsonb_build_array(jsonb_build_object('menu_item_id', '\${ugali.id}', 'qty', 1))
+    )\`,
+  );
+} catch (e) {
+  closedAtArrival = /This restaurant is not open at the selected arrival time/.test(e.message);
+}
+check(closedAtArrival, "checkout rejects a pre-order scheduled after the restaurant closes");
+await asService();
+await db.exec(\`update public.restaurant_hours
+  set opens_at = '00:00', closes_at = '00:00', is_closed = false
+  where restaurant_id = '\${rest.id}'\`);
+
+let arrivalTamper = false;
+try {
+  await as(
+    "authenticated",
+    customer.id,
+    \`update public.orders
+     set expected_arrival_at = expected_arrival_at + interval '1 hour'
+     where id = '\${atomicId}'\`,
+  );
+} catch (e) {
+  arrivalTamper = /Arrival time and location cannot be changed/.test(e.message);
+}
+check(arrivalTamper, "customers cannot move a cooking reservation with a direct update");
+
+await asService();
+await db.exec(\`update public.orders set status = 'cancelled' where id = '\${atomicId}'\`);
+await db.exec(\`update public.restaurants
+  set kitchen_capacity = 1, avg_prep_minutes = 20 where id = '\${rest.id}'\`);
+
+const quickPrep = await as(
+  "authenticated",
+  customer.id,
+  \`select * from public.place_order(
+    '\${rest.id}', 'manual', 38, null, null, null, null,
+    jsonb_build_array(jsonb_build_object('menu_item_id', '\${soda.id}', 'qty', 1))
+  )\`,
+);
+const quickId = quickPrep.rows[0]?.id;
+check(!!quickId, "a 2-minute basket can reserve its own short cooking window");
+
+let exactPrepRejected = false;
+try {
+  await as(
+    "authenticated",
+    customer.id,
+    \`select * from public.place_order(
+      '\${rest.id}', 'manual', 60, null, null, null, null,
+      jsonb_build_array(jsonb_build_object('menu_item_id', '\${ugali.id}', 'qty', 1))
+    )\`,
+  );
+} catch (e) {
+  exactPrepRejected = /KITCHEN_FULL/.test(e.message);
+}
+check(
+  exactPrepRejected,
+  "capacity uses the new basket's 25-minute prep window, not the 20-minute restaurant average",
+);
+
+const gpsPreorder = await as(
+  "authenticated",
+  customer.id,
+  \`select * from public.place_order(
+    '\${rest.id}', 'gps', 60, null, '0712345678', -3.34, 37.34,
+    jsonb_build_array(jsonb_build_object('menu_item_id', '\${soda.id}', 'qty', 1))
+  )\`,
+);
+const gpsPreorderId = gpsPreorder.rows[0]?.id;
+await as(
+  "authenticated",
+  customer.id,
+  \`insert into public.order_pings (order_id, lat, lng, eta_minutes)
+   values ('\${gpsPreorderId}', -3.33, 37.35, 38)\`,
+);
+const gpsAfterConflict = await one(\`select expected_arrival_at, customer_lat
+  from public.orders where id = '\${gpsPreorderId}'\`);
+const gpsStill60 = await one(\`select
+  round(extract(epoch from (expected_arrival_at - now())) / 60)::int minutes
+  from public.orders where id = '\${gpsPreorderId}'\`);
+check(
+  Number(gpsStill60.minutes) >= 59 && Number(gpsStill60.minutes) <= 61,
+  "a GPS ping does not move an order into a full kitchen slot",
+);
+check(
+  Number(gpsAfterConflict.customer_lat) === -3.33,
+  "GPS coordinates are still captured when the kitchen cannot accept a new cooking window",
+);
+
+await asService();
+await db.exec(\`update public.orders set status = 'cancelled'
+  where id in ('\${quickId}', '\${gpsPreorderId}')\`);
+await db.exec(\`update public.restaurants set kitchen_capacity = 0 where id = '\${rest.id}'\`);
+
 console.log(
   `\n${"=".repeat(52)}\n${failures === 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED"}\n${"=".repeat(52)}`,
 );
