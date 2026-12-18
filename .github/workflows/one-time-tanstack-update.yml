@@ -1,0 +1,62 @@
+name: One-time secure TanStack dependency update
+
+on:
+  push:
+    branches:
+      - fix/checkout-capacity-routing-ui-2026-12-18
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repair branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/checkout-capacity-routing-ui-2026-12-18
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Update to Vercel-approved TanStack Start
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps --save-exact @tanstack/react-start@1.168.60
+          node -e "const p=require('./package.json'); const l=require('./package-lock.json'); console.log('TanStack Start:', p.dependencies['@tanstack/react-start'], l.packages['node_modules/@tanstack/react-start'].version)"
+
+      - name: Fix TanStack error boundary typings
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+
+          const routerPath = 'src/router.tsx';
+          let router = fs.readFileSync(routerPath, 'utf8');
+          const oldRouter = 'function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => void }) {\n  const router = useRouter();';
+          const newRouter = 'function DefaultErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {\n  const displayError = error instanceof Error ? error : new Error(String(error ?? "Unknown error"));\n  const router = useRouter();';
+          if (!router.includes(oldRouter)) throw new Error('Default error component anchor not found');
+          router = router.replace(oldRouter, newRouter)
+            .replaceAll('error.message', 'displayError.message')
+            .replaceAll('error.stack', 'displayError.stack');
+          fs.writeFileSync(routerPath, router);
+
+          const rootPath = 'src/routes/__root.tsx';
+          let root = fs.readFileSync(rootPath, 'utf8');
+          const oldRoot = 'function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {\n  return (';
+          const newRoot = 'function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {\n  const displayError = error instanceof Error ? error : new Error(String(error ?? "Unknown error"));\n  return (';
+          if (!root.includes(oldRoot)) throw new Error('Root error component anchor not found');
+          root = root.replace(oldRoot, newRoot).replaceAll('error.message', 'displayError.message');
+          fs.writeFileSync(rootPath, root);
+          NODE
+          git diff --check
+
+      - name: Commit dependency and type updates
+        run: |
+          rm .github/workflows/one-time-tanstack-update.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json src/router.tsx src/routes/__root.tsx .github/workflows/one-time-tanstack-update.yml
+          git commit -m "Fix Vercel-blocked TanStack Start dependency"
+          git push origin HEAD:fix/checkout-capacity-routing-ui-2026-12-18
