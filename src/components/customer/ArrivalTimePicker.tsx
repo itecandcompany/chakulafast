@@ -107,7 +107,7 @@ export default function ArrivalTimePicker({
                 active
                   ? "border-primary bg-primary text-primary-foreground"
                   : "bg-background hover:bg-muted"
-              }`}
+              } disabled:cursor-not-allowed disabled:opacity-35`}
             >
               {t("arrival.inMinutes", { count: minutes })}
             </button>

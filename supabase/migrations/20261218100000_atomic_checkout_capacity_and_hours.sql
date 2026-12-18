@@ -202,7 +202,8 @@ BEGIN
   SELECT kitchen_capacity, avg_prep_minutes
     INTO v_capacity, v_avg_prep
   FROM public.restaurants
-  WHERE id = v_order.restaurant_id;
+  WHERE id = v_order.restaurant_id
+  FOR UPDATE;
 
   v_prep := COALESCE(NULLIF(v_order.prep_minutes, 0), v_avg_prep);
 
@@ -256,15 +257,31 @@ BEGIN
   WHERE restaurant_id = _restaurant_id
     AND day_of_week = EXTRACT(DOW FROM local_ts)::smallint;
 
-  IF NOT FOUND OR h.is_closed THEN
-    RETURN false;
+  IF FOUND AND NOT h.is_closed THEN
+    -- An overnight row belongs to the day it opens, not the early morning
+    -- hours of that same day.
+    IF h.closes_at <= h.opens_at THEN
+      IF local_ts::time >= h.opens_at THEN
+        RETURN true;
+      END IF;
+    ELSIF local_ts::time >= h.opens_at AND local_ts::time < h.closes_at THEN
+      RETURN true;
+    END IF;
   END IF;
 
-  IF h.closes_at <= h.opens_at THEN
-    RETURN local_ts::time >= h.opens_at OR local_ts::time < h.closes_at;
+  -- The early-morning tail belongs to yesterday's overnight opening window.
+  SELECT * INTO h
+  FROM public.restaurant_hours
+  WHERE restaurant_id = _restaurant_id
+    AND day_of_week = EXTRACT(DOW FROM (local_ts - interval '1 day'))::smallint;
+
+  IF FOUND AND NOT h.is_closed
+     AND h.closes_at <= h.opens_at
+     AND local_ts::time < h.closes_at THEN
+    RETURN true;
   END IF;
 
-  RETURN local_ts::time >= h.opens_at AND local_ts::time < h.closes_at;
+  RETURN false;
 END;
 $$;
 
