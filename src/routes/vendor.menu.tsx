@@ -36,6 +36,8 @@ function VendorMenu() {
   const { user } = useAuth();
 
   const [items, setItems] = useState<MenuItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [savingItemId, setSavingItemId] = useState<string | null>(null);
   const [editing, setEditing] = useState<MenuItem | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleting, setDeleting] = useState<MenuItem | null>(null);
@@ -50,10 +52,12 @@ function VendorMenu() {
       .order("name", { ascending: true });
 
     if (error) {
-      toast.error(toUserMessage(error, "Couldn't load your menu."));
-      setItems([]);
+      const message = toUserMessage(error, "Couldn't load your menu.");
+      setLoadError(message);
+      toast.error(message);
       return;
     }
+    setLoadError(null);
     setItems(data ?? []);
   }, [restaurant.id]);
 
@@ -78,17 +82,27 @@ function VendorMenu() {
   // Toggled straight from the list, because "we've run out of pilau" is the
   // single most frequent menu edit and shouldn't need a dialog.
   const toggleAvailable = async (item: MenuItem, available: boolean) => {
-    // Optimistic: the switch has to feel instant mid-service.
+    if (savingItemId) return;
+    const previous = item.is_available;
+    setSavingItemId(item.id);
+    // Optimistic: the switch has to feel instant mid-service, but restore the
+    // previous value if the database rejects the change.
     setItems((current) =>
       (current ?? []).map((i) => (i.id === item.id ? { ...i, is_available: available } : i)),
     );
-    const { error } = await supabase
-      .from("menu_items")
-      .update({ is_available: available })
-      .eq("id", item.id);
-    if (error) {
-      toast.error(toUserMessage(error, "Couldn't update that dish."));
-      void load();
+    try {
+      const { error } = await supabase
+        .from("menu_items")
+        .update({ is_available: available })
+        .eq("id", item.id);
+      if (error) throw error;
+    } catch (err) {
+      setItems((current) =>
+        (current ?? []).map((i) => (i.id === item.id ? { ...i, is_available: previous } : i)),
+      );
+      toast.error(toUserMessage(err, "Couldn't update that dish."));
+    } finally {
+      setSavingItemId(null);
     }
   };
 
@@ -99,7 +113,12 @@ function VendorMenu() {
       if (error) throw error;
       // order_items keeps its own name/price snapshot, so past orders survive
       // this delete intact (menu_item_id just becomes null).
-      await deletePhoto(deleting.photo_url);
+      // Storage cleanup is best-effort. The menu row is already gone; an
+      // orphaned image is less harmful than telling the owner the delete
+      // failed when the dish has actually disappeared.
+      void deletePhoto(deleting.photo_url).catch((photoError) =>
+        console.warn("Could not clean up deleted dish photo", photoError),
+      );
       toast.success("Dish removed");
       setDeleting(null);
       void load();
@@ -129,7 +148,16 @@ function VendorMenu() {
         </Button>
       </div>
 
-      {items === null && (
+      {loadError && (
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
+          <p className="text-sm text-destructive">{loadError}</p>
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {items === null && !loadError && (
         <div className="space-y-2">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-20 w-full rounded-2xl" />
@@ -198,6 +226,7 @@ function VendorMenu() {
                     <span className="sr-only">{item.name} available</span>
                     <Switch
                       checked={item.is_available}
+                      disabled={savingItemId === item.id}
                       onCheckedChange={(checked) => toggleAvailable(item, checked)}
                     />
                   </label>
