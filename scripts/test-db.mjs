@@ -1313,7 +1313,6 @@ await db.exec(`update public.orders set status = 'cancelled'
   where id in ('${quickId}', '${gpsPreorderId}')`);
 await db.exec(`update public.restaurants set kitchen_capacity = 0 where id = '${rest.id}'`);
 
-
 console.log("\\n=== customer -> kitchen -> admin journey ===");
 await asService();
 
