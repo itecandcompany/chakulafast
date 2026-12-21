@@ -42,6 +42,8 @@ function OrdersPage() {
     data: orders,
     error: queryError,
     refetch,
+    isPending,
+    isFetching,
   } = useQuery({
     queryKey: key,
     queryFn: () => fetchCustomerOrders(user!.id),
@@ -88,7 +90,10 @@ function OrdersPage() {
           filter: `customer_id=eq.${user.id}`,
         },
         (payload) => {
-          const row = payload.new as { id: string };
+          // The realtime payload contains the updated database columns. Merge
+          // them into the cached order so status changes render immediately;
+          // the joined relations are preserved by patchCachedOrder().
+          const row = payload.new as Partial<CustomerOrder> & { id: string };
           if (!patchCachedOrder(queryClient, key, row)) {
             void queryClient.invalidateQueries({ queryKey: key });
           }
@@ -134,10 +139,18 @@ function OrdersPage() {
 
       <main className="mx-auto max-w-3xl space-y-6 px-4 py-4 sm:px-6 lg:px-10">
         {error && (
-          <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            <span>{error}</span>
+            <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+              Try again
+            </Button>
+          </div>
         )}
 
-        {orders === undefined && (
+        {orders === undefined && isPending && (
           <div className="space-y-3">
             {[0, 1].map((i) => (
               <Skeleton key={i} className="h-56 w-full rounded-2xl" />
