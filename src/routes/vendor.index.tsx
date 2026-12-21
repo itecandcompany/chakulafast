@@ -40,6 +40,8 @@ function VendorOrders() {
     data: orders,
     error: queryError,
     refetch,
+    isPending,
+    isFetching,
   } = useQuery({
     queryKey: key,
     queryFn: () => fetchVendorOrders(restaurant.id),
@@ -241,7 +243,21 @@ function VendorOrders() {
       </div>
 
       {error && (
-        <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <span>{error}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 border-destructive/30 text-destructive hover:text-destructive"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            Try again
+          </Button>
+        </div>
       )}
 
       <Tabs defaultValue="live">
@@ -257,8 +273,9 @@ function VendorOrders() {
         <TabsContent value="live" className="space-y-3 pt-4">
           {cooking.length > 0 && <PrepQueue orders={cooking} />}
 
-          {orders === undefined &&
-            [0, 1].map((i) => <Skeleton key={i} className="h-64 w-full rounded-2xl" />)}
+          {orders === undefined && isPending && (
+            [0, 1].map((i) => <Skeleton key={i} className="h-64 w-full rounded-2xl" />)
+          )}
 
           {orders !== undefined && live.length === 0 && (
             <div className="grid place-items-center rounded-2xl border border-dashed px-4 py-16 text-center">
