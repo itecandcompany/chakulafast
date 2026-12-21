@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
@@ -58,6 +59,11 @@ function AdminRestaurants() {
   const [page, setPage] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Restaurant | null>(null);
+  const [moderating, setModerating] = useState<{
+    restaurant: Restaurant;
+    status: RestaurantStatus;
+  } | null>(null);
+  const [moderationNote, setModerationNote] = useState("");
 
   const debouncedQuery = useDebounced(query);
   const filters = { query: debouncedQuery, status: statusFilter, page };
@@ -77,17 +83,11 @@ function AdminRestaurants() {
 
   const load = () => queryClient.invalidateQueries({ queryKey: ["admin", "restaurants"] });
 
-  const setStatus = async (restaurant: Restaurant, status: RestaurantStatus) => {
-    const reason =
-      status === "suspended" || status === "rejected"
-        ? window.prompt(
-            `Reason for ${status === "suspended" ? "suspending" : "rejecting"} "${restaurant.name}"? The owner sees this.`,
-          )
-        : null;
-    // A null return means the admin dismissed the prompt — treat that as
-    // "changed my mind", not as "no reason given".
-    if ((status === "suspended" || status === "rejected") && reason === null) return;
-
+  const applyStatus = async (
+    restaurant: Restaurant,
+    status: RestaurantStatus,
+    reason: string | null,
+  ) => {
     setBusyId(restaurant.id);
     try {
       assertServerFnOk(
@@ -96,56 +96,51 @@ function AdminRestaurants() {
         }),
         "update that listing",
       );
-      toast.success(`${restaurant.name} → ${RESTAURANT_STATUS_LABEL[status]}`);
+      toast.success(
+        status === "active"
+          ? `${restaurant.name} is live — customers can find it now.`
+          : `${restaurant.name} → ${RESTAURANT_STATUS_LABEL[status]}`,
+      );
       await load();
+      return true;
     } catch (err) {
       toast.error(toUserMessage(err, "Couldn't update that listing."));
+      return false;
     } finally {
       setBusyId(null);
     }
   };
 
-  /**
-   * The one-click path for the commonest action in the console: a restaurant
-   * has registered, the fee has been handed over, publish it.
-   *
-   * The note is not decoration. Approving straight from here is what cash
-   * collection looks like -- there is no registration_payments row to point at
-   * afterwards -- so the audit entry is the only record that the fee was ever
-   * received, and from whom. adminSetRestaurantStatus passes `reason` through
-   * to the log even though `suspended_reason` is only stored for suspensions.
-   */
-  const approve = async (restaurant: Restaurant) => {
-    // A first publication and a restoration are the same status change but
-    // completely different questions. Asking a suspended listing how its
-    // registration fee was paid would be asking about something settled
-    // months ago.
-    const firstPublication = restaurant.status === "pending_payment";
-
-    const note = window.prompt(
-      firstPublication
-        ? `Publish "${restaurant.name}"? Note how the registration fee was paid — this is kept in the activity log.`
-        : `Restore "${restaurant.name}" to live? Note why — this is kept in the activity log.`,
-      firstPublication ? "Cash received in person" : "Issue resolved",
-    );
-    // Dismissing the prompt is "changed my mind", not "no note given".
-    if (note === null) return;
-
-    setBusyId(restaurant.id);
-    try {
-      assertServerFnOk(
-        await adminSetRestaurantStatus({
-          data: { restaurantId: restaurant.id, status: "active", reason: note.trim() || null },
-        }),
-        "publish that listing",
+  const setStatus = (restaurant: Restaurant, status: RestaurantStatus) => {
+    if (status === "active" || status === "suspended" || status === "rejected") {
+      setModerationNote(
+        status === "active"
+          ? restaurant.status === "pending_payment"
+            ? "Cash received in person"
+            : "Issue resolved"
+          : "",
       );
-      toast.success(`${restaurant.name} is live — customers can find it now.`);
-      await load();
-    } catch (err) {
-      toast.error(toUserMessage(err, "Couldn't publish that listing."));
-    } finally {
-      setBusyId(null);
+      setModerating({ restaurant, status });
+      return;
     }
+    void applyStatus(restaurant, status, null);
+  };
+
+  const approve = (restaurant: Restaurant) => {
+    setModerationNote(
+      restaurant.status === "pending_payment" ? "Cash received in person" : "Issue resolved",
+    );
+    setModerating({ restaurant, status: "active" });
+  };
+
+  const confirmModeration = async () => {
+    if (!moderating || busyId !== null) return;
+    const saved = await applyStatus(
+      moderating.restaurant,
+      moderating.status,
+      moderationNote.trim() || null,
+    );
+    if (saved) setModerating(null);
   };
 
   const confirmDelete = async () => {
@@ -379,6 +374,55 @@ function AdminRestaurants() {
               disabled={busyId !== null}
             >
               {busyId === deleting?.id ? "Deleting…" : "Delete"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={moderating !== null}
+        onOpenChange={(open) => !open && busyId === null && setModerating(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {moderating?.status === "active"
+                ? moderating.restaurant.status === "pending_payment"
+                  ? `Publish “${moderating.restaurant.name}”?`
+                  : `Restore “${moderating.restaurant.name}”?`
+                : `${moderating?.status === "suspended" ? "Suspend" : "Reject"} “${moderating?.restaurant.name}”?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Add a note to the admin activity log. The restaurant owner can see the reason when
+              a listing is suspended or rejected.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <label htmlFor="restaurant-moderation-note" className="text-sm font-medium">
+              Audit note or reason
+            </label>
+            <Textarea
+              id="restaurant-moderation-note"
+              value={moderationNote}
+              onChange={(event) => setModerationNote(event.target.value)}
+              maxLength={280}
+              rows={3}
+              placeholder="Add a short note for the activity log"
+            />
+            <p className="text-right text-xs text-muted-foreground">{moderationNote.length}/280</p>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busyId !== null}>Cancel</AlertDialogCancel>
+            <Button
+              variant={
+                moderating?.status === "suspended" || moderating?.status === "rejected"
+                  ? "destructive"
+                  : "default"
+              }
+              onClick={() => void confirmModeration()}
+              disabled={moderating === null || busyId !== null}
+            >
+              {busyId === moderating?.restaurant.id ? "Saving…" : "Save status"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
