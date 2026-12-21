@@ -1313,6 +1313,162 @@ await db.exec(`update public.orders set status = 'cancelled'
   where id in ('${quickId}', '${gpsPreorderId}')`);
 await db.exec(`update public.restaurants set kitchen_capacity = 0 where id = '${rest.id}'`);
 
+
+console.log("\\n=== customer -> kitchen -> admin journey ===");
+await asService();
+
+// A real customer checkout uses the same RPC as the app. Keep the schedule
+// open for this isolated fixture and use actual menu rows, never mocked totals.
+const journey = await as(
+  "authenticated",
+  customer.id,
+  `select * from public.place_order(
+    '${rest.id}', 'manual', 60, 'Journey test — no pilipili', '0712345678', null, null,
+    jsonb_build_array(
+      jsonb_build_object('menu_item_id', '${ugali.id}', 'qty', 1),
+      jsonb_build_object('menu_item_id', '${soda.id}', 'qty', 1)
+    )
+  )`,
+);
+check(journey.rows.length === 1, "customer can complete checkout through place_order()");
+const journeyId = journey.rows[0]?.id;
+
+const customerPending = await as(
+  "authenticated",
+  customer.id,
+  `select status, total from public.orders where id = '${journeyId}'`,
+);
+check(
+  customerPending.rows[0]?.status === "pending" &&
+    Number(customerPending.rows[0]?.total) === 9500,
+  "customer sees the newly placed order and its server-calculated total",
+);
+
+const vendorPending = await as(
+  "authenticated",
+  owner.id,
+  `select status from public.orders where id = '${journeyId}'`,
+);
+check(vendorPending.rows[0]?.status === "pending", "the correct kitchen receives the new ticket");
+
+const vendorItems = await as(
+  "authenticated",
+  owner.id,
+  `select count(*)::int count from public.order_items where order_id = '${journeyId}'`,
+);
+check(vendorItems.rows[0]?.count === 2, "the kitchen can read both committed basket lines");
+
+const unrelatedCustomer = await as(
+  "authenticated",
+  other2.id,
+  `select id from public.orders where id = '${journeyId}'`,
+);
+check(unrelatedCustomer.rows.length === 0, "another customer cannot see this order");
+
+const vendorAccept = await as(
+  "authenticated",
+  owner.id,
+  `update public.orders set status = 'accepted'
+   where id = '${journeyId}' returning status`,
+);
+check(vendorAccept.rows[0]?.status === "accepted", "vendor can accept its own kitchen ticket");
+
+const vendorStart = await as(
+  "authenticated",
+  owner.id,
+  `update public.orders set status = 'preparing'
+   where id = '${journeyId}' returning status`,
+);
+check(vendorStart.rows[0]?.status === "preparing", "vendor can start cooking the accepted order");
+
+const customerCooking = await as(
+  "authenticated",
+  customer.id,
+  `select status from public.orders where id = '${journeyId}'`,
+);
+check(customerCooking.rows[0]?.status === "preparing", "customer sees the kitchen's live cooking status");
+
+const vendorReady = await as(
+  "authenticated",
+  owner.id,
+  `update public.orders set status = 'ready'
+   where id = '${journeyId}' returning status`,
+);
+check(vendorReady.rows[0]?.status === "ready", "vendor can mark the order ready");
+
+const vendorComplete = await as(
+  "authenticated",
+  owner.id,
+  `update public.orders set status = 'completed'
+   where id = '${journeyId}' returning status`,
+);
+check(vendorComplete.rows[0]?.status === "completed", "vendor can mark the order collected/completed");
+
+const customerCompleted = await as(
+  "authenticated",
+  customer.id,
+  `select status, total from public.orders where id = '${journeyId}'`,
+);
+check(
+  customerCompleted.rows[0]?.status === "completed",
+  "customer sees the final completed order state",
+);
+
+const customerEvents = await as(
+  "authenticated",
+  customer.id,
+  `select status from public.order_events
+   where order_id = '${journeyId}' order by created_at`,
+);
+check(
+  customerEvents.rows.map((row) => row.status).join(",") ===
+    "pending,accepted,preparing,ready,completed",
+  "customer sees the complete append-only order history in sequence",
+);
+
+const adminOrder = await as(
+  "authenticated",
+  sneaky.id,
+  `select status, total, restaurant_id from public.orders where id = '${journeyId}'`,
+);
+check(
+  adminOrder.rows[0]?.status === "completed" &&
+    Number(adminOrder.rows[0]?.total) === 9500,
+  "admin can inspect the completed order and its restaurant-level record",
+);
+
+const review = await as(
+  "authenticated",
+  customer.id,
+  `insert into public.reviews
+    (order_id, customer_id, restaurant_id, stars, was_ready_on_time, comment)
+   values
+    ('${journeyId}', '${customer.id}', '${rest.id}', 5, true, 'Ready when I arrived')
+   returning id`,
+);
+check(review.rows.length === 1, "customer can review their own completed order");
+
+const reviewRollup = await one(
+  `select rating_count, rating from public.restaurants where id = '${rest.id}'`,
+);
+check(
+  reviewRollup.rating_count === 2 && Number(reviewRollup.rating) === 4.5,
+  "the new review updates the restaurant's public rating rollup",
+);
+
+check(
+  await denied(
+    "authenticated",
+    other2.id,
+    `insert into public.reviews
+      (order_id, customer_id, restaurant_id, stars)
+     values ('${journeyId}', '${other2.id}', '${rest.id}', 1)`,
+  ),
+  "another customer cannot review someone else's completed order",
+);
+
+await asService();
+
 console.log(
   `\n${"=".repeat(52)}\n${failures === 0 ? "ALL CHECKS PASSED" : failures + " CHECK(S) FAILED"}\n${"=".repeat(52)}`,
 );
