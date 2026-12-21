@@ -1436,8 +1436,7 @@ const adminOrder = await as(
   `select status, total, restaurant_id from public.orders where id = '${journeyId}'`,
 );
 check(
-  adminOrder.rows[0]?.status === "completed" &&
-    Number(adminOrder.rows[0]?.total) === 9500,
+  adminOrder.rows[0]?.status === "completed" && Number(adminOrder.rows[0]?.total) === 9500,
   "admin can inspect the completed order and its restaurant-level record",
 );
 
