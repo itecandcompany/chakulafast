@@ -256,7 +256,12 @@ function AdminPayments() {
           {settledQuery.error && (
             <div role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
               <p>{toUserMessage(settledQuery.error, "Couldn't load settled payments.")}</p>
-              <Button variant="outline" size="sm" className="mt-2" onClick={() => void settledQuery.refetch()}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => void settledQuery.refetch()}
+              >
                 Try again
               </Button>
             </div>
