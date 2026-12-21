@@ -276,9 +276,9 @@ function VendorOrders() {
         <TabsContent value="live" className="space-y-3 pt-4">
           {cooking.length > 0 && <PrepQueue orders={cooking} />}
 
-          {orders === undefined && isPending && (
-            [0, 1].map((i) => <Skeleton key={i} className="h-64 w-full rounded-2xl" />)
-          )}
+          {orders === undefined &&
+            isPending &&
+            [0, 1].map((i) => <Skeleton key={i} className="h-64 w-full rounded-2xl" />)}
 
           {orders !== undefined && live.length === 0 && (
             <div className="grid place-items-center rounded-2xl border border-dashed px-4 py-16 text-center">
