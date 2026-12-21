@@ -97,8 +97,7 @@ function RestaurantPage() {
         // { error }. Treat failed menu/hours/open/review requests as a real
         // page-load failure instead of presenting a half-empty restaurant as
         // if it had no menu or reviews.
-        const secondaryError =
-          menuRes.error ?? hoursRes.error ?? openRes.error ?? reviewRes.error;
+        const secondaryError = menuRes.error ?? hoursRes.error ?? openRes.error ?? reviewRes.error;
         if (secondaryError) throw secondaryError;
 
         setMenu(menuRes.data ?? []);
