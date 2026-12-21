@@ -106,7 +106,12 @@ function AdminOrders() {
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
         >
           <span>{toUserMessage(error, "Couldn't load orders.")}</span>
-          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
             Try again
           </Button>
         </div>
