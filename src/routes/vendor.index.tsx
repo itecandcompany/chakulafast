@@ -102,7 +102,10 @@ function VendorOrders() {
           filter: `restaurant_id=eq.${restaurant.id}`,
         },
         (payload) => {
-          const row = payload.new as { id: string };
+          // The new database columns (especially status and timestamps) must
+          // be merged into the cached ticket; only supplying id made realtime
+          // updates look successful without changing what the kitchen saw.
+          const row = payload.new as Partial<VendorOrder> & { id: string };
           // A row we don't hold means the list shape changed under us; only
           // then is a refetch the right answer.
           if (!patchCachedOrder(queryClient, key, row)) {
