@@ -1,0 +1,44 @@
+name: ChakulaFast checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "fix/**"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Typecheck, lint, database tests and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        # The optional Nitro peer uses a prerelease comparator that npm does
+        # not consider satisfied by the already-locked newer Nitro prerelease.
+        # Keep the locked dependency graph intact rather than force-upgrading it.
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test database migrations and integrity
+        run: npm run test:db
+
+      - name: Build for production
+        run: npm run build

@@ -4,6 +4,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,6 +38,10 @@ function AdminPayments() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingPage, setPendingPage] = useState(0);
   const [settledPage, setSettledPage] = useState(0);
+  const [rejecting, setRejecting] = useState<Payment | null>(null);
+  const [rejectNote, setRejectNote] = useState(
+    "Transaction reference not found on the till statement",
+  );
 
   const load = () => queryClient.invalidateQueries({ queryKey: ["admin", "payments"] });
 
@@ -85,20 +99,24 @@ function AdminPayments() {
     }
   };
 
-  const reject = async (payment: Payment) => {
-    const note = window.prompt(
-      "Why is this payment being rejected? The restaurant sees this note.",
-      "Transaction reference not found on the till statement",
-    );
-    if (note === null) return;
+  const beginReject = (payment: Payment) => {
+    setRejectNote("Transaction reference not found on the till statement");
+    setRejecting(payment);
+  };
 
+  const confirmReject = async () => {
+    if (!rejecting) return;
+    const payment = rejecting;
     setBusyId(payment.id);
     try {
       assertServerFnOk(
-        await adminRejectPayment({ data: { paymentId: payment.id, note } }),
+        await adminRejectPayment({
+          data: { paymentId: payment.id, note: rejectNote.trim() || null },
+        }),
         "reject that payment",
       );
       toast.success("Payment rejected");
+      setRejecting(null);
       await load();
     } catch (err) {
       toast.error(toUserMessage(err, "Couldn't reject that payment."));
@@ -161,7 +179,7 @@ function AdminPayments() {
             variant="ghost"
             size="sm"
             className="h-9 text-destructive hover:text-destructive"
-            onClick={() => reject(payment)}
+            onClick={() => beginReject(payment)}
             disabled={busyId === payment.id}
           >
             <X className="h-3.5 w-3.5" />
@@ -203,13 +221,26 @@ function AdminPayments() {
 
         <TabsContent value="pending" className="space-y-2 pt-4">
           {pendingQuery.isPending && <Skeleton className="h-24 w-full rounded-2xl" />}
-          {!pendingQuery.isPending && pending.length === 0 && (
+          {pendingQuery.error && (
+            <div role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
+              <p>{toUserMessage(pendingQuery.error, "Couldn't load payments to verify.")}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => void pendingQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {!pendingQuery.isPending && !pendingQuery.error && pending.length === 0 && (
             <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
               Nothing waiting. Every restaurant that has paid is live.
             </p>
           )}
           {pending.map((payment) => renderRow(payment, true))}
-          {!pendingQuery.isPending && (
+          {!pendingQuery.isPending && !pendingQuery.error && (
             <Paginator
               page={pendingPage}
               total={pendingTotal}
@@ -221,13 +252,27 @@ function AdminPayments() {
         </TabsContent>
 
         <TabsContent value="settled" className="space-y-2 pt-4">
-          {settled.length === 0 && (
+          {settledQuery.isPending && <Skeleton className="h-24 w-full rounded-2xl" />}
+          {settledQuery.error && (
+            <div role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
+              <p>{toUserMessage(settledQuery.error, "Couldn't load settled payments.")}</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => void settledQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          )}
+          {!settledQuery.isPending && !settledQuery.error && settled.length === 0 && (
             <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
               No settled payments yet.
             </p>
           )}
           {settled.map((payment) => renderRow(payment, false))}
-          {!settledQuery.isPending && (
+          {!settledQuery.isPending && !settledQuery.error && (
             <Paginator
               page={settledPage}
               total={settledTotal}
@@ -238,6 +283,45 @@ function AdminPayments() {
           )}
         </TabsContent>
       </Tabs>
+
+      <AlertDialog
+        open={rejecting !== null}
+        onOpenChange={(open) => !open && busyId === null && setRejecting(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reject this registration payment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The restaurant owner will see the reason and can correct the reference before
+              resubmitting. The listing will remain unpublished.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <label htmlFor="payment-rejection-note" className="text-sm font-medium">
+              Reason shown to the restaurant
+            </label>
+            <Textarea
+              id="payment-rejection-note"
+              value={rejectNote}
+              onChange={(event) => setRejectNote(event.target.value)}
+              maxLength={280}
+              rows={3}
+              placeholder="Explain what needs to be corrected"
+            />
+            <p className="text-right text-xs text-muted-foreground">{rejectNote.length}/280</p>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busyId !== null}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              onClick={() => void confirmReject()}
+              disabled={!rejecting || busyId !== null || rejectNote.trim().length > 280}
+            >
+              {busyId === rejecting?.id ? "Rejecting…" : "Reject payment"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -44,7 +44,7 @@ function AdminOrders() {
     setPage(0);
   }, [debouncedQuery, statusFilter]);
 
-  const { data, isPending, isFetching, error } = useQuery({
+  const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: qk.adminOrders(filters),
     queryFn: () => fetchAdminOrders(filters),
     placeholderData: (prev) => prev,
@@ -101,9 +101,15 @@ function AdminOrders() {
       </div>
 
       {error && (
-        <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
-          {toUserMessage(error, "Couldn't load orders.")}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <span>{toUserMessage(error, "Couldn't load orders.")}</span>
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            Try again
+          </Button>
+        </div>
       )}
 
       {isPending && (
@@ -114,7 +120,7 @@ function AdminOrders() {
         </div>
       )}
 
-      {!isPending && orders.length === 0 && (
+      {!isPending && !error && orders.length === 0 && (
         <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           No orders match those filters.
         </p>
@@ -159,7 +165,7 @@ function AdminOrders() {
         ))}
       </div>
 
-      {!isPending && (
+      {!isPending && !error && (
         <Paginator
           page={page}
           total={total}

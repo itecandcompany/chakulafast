@@ -66,7 +66,8 @@ function NotFoundComponent() {
  * Last line of defence: without this, a render error anywhere in the tree
  * unmounts the router and leaves a blank white page with no way back.
  */
-function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
+function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
+  const displayError = error instanceof Error ? error : new Error(String(error ?? "Unknown error"));
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
@@ -76,7 +77,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         </p>
         {import.meta.env.DEV && (
           <pre className="mt-4 max-h-40 overflow-auto rounded-lg bg-muted p-3 text-left text-xs text-muted-foreground">
-            {error.message}
+            {displayError.message}
           </pre>
         )}
         <div className="mt-6 flex justify-center gap-3">

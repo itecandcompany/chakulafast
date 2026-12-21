@@ -11,6 +11,7 @@ import OrderTicket, { type VendorOrder } from "@/components/vendor/OrderTicket";
 import { supabase } from "@/integrations/supabase/client";
 import { toUserMessage } from "@/lib/errorMessages";
 import { formatTsh } from "@/lib/geo";
+import { formatClock } from "@/lib/hours";
 import { isLive, ticketUrgency, type OrderStatus } from "@/lib/orderStatus";
 import {
   playAlertChime,
@@ -40,6 +41,8 @@ function VendorOrders() {
     data: orders,
     error: queryError,
     refetch,
+    isPending,
+    isFetching,
   } = useQuery({
     queryKey: key,
     queryFn: () => fetchVendorOrders(restaurant.id),
@@ -72,9 +75,7 @@ function VendorOrders() {
       playAlertChime();
       showNotification(
         `New pre-order ${order.code}`,
-        `${order.order_items.length} item(s) · arrives ${new Date(
-          order.expected_arrival_at,
-        ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+        `${order.order_items.length} item(s) · arrives ${formatClock(order.expected_arrival_at)}`,
         order.id,
       );
     }
@@ -100,7 +101,10 @@ function VendorOrders() {
           filter: `restaurant_id=eq.${restaurant.id}`,
         },
         (payload) => {
-          const row = payload.new as { id: string };
+          // The new database columns (especially status and timestamps) must
+          // be merged into the cached ticket; only supplying id made realtime
+          // updates look successful without changing what the kitchen saw.
+          const row = payload.new as Partial<VendorOrder> & { id: string };
           // A row we don't hold means the list shape changed under us; only
           // then is a refetch the right answer.
           if (!patchCachedOrder(queryClient, key, row)) {
@@ -241,7 +245,21 @@ function VendorOrders() {
       </div>
 
       {error && (
-        <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <span>{error}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 border-destructive/30 text-destructive hover:text-destructive"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            Try again
+          </Button>
+        </div>
       )}
 
       <Tabs defaultValue="live">
@@ -258,6 +276,7 @@ function VendorOrders() {
           {cooking.length > 0 && <PrepQueue orders={cooking} />}
 
           {orders === undefined &&
+            isPending &&
             [0, 1].map((i) => <Skeleton key={i} className="h-64 w-full rounded-2xl" />)}
 
           {orders !== undefined && live.length === 0 && (

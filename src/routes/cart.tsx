@@ -54,6 +54,13 @@ function CartPage() {
   const subtotal = cartSubtotal(lines);
   const prepMinutes = cartPrepMinutes(lines);
 
+  useEffect(() => {
+    if (prepMinutes > 0 && arrival.minutes < prepMinutes) {
+      setArrival({ mode: "manual", minutes: prepMinutes, position: null });
+      setSlotConflict(null);
+    }
+  }, [prepMinutes, arrival.minutes]);
+
   const placeOrder = async (overrideMinutes?: number) => {
     if (!restaurant || lines.length === 0) return;
 
@@ -66,9 +73,12 @@ function CartPage() {
     }
 
     const arrivalMinutes = overrideMinutes ?? arrival.minutes;
+    if (arrivalMinutes < Math.max(1, prepMinutes)) {
+      toast.error(t("arrival.minimumLead", { count: Math.max(1, prepMinutes) }));
+      return;
+    }
 
     setPlacing(true);
-    let orderId: string | null = null;
 
     try {
       // Ask before committing. The kitchen may already have as much food due
@@ -85,58 +95,33 @@ function CartPage() {
         setSlotConflict(null);
       }
 
-      // Totals, prep time and the order code are all filled in by database
-      // triggers — nothing derived is trusted from here.
-      const { data: order, error: orderError } = await supabase
-        .from("orders")
-        .insert({
-          customer_id: user.id,
-          restaurant_id: restaurant.id,
-          arrival_mode: arrival.mode,
-          arrival_minutes: arrivalMinutes,
-          note: note.trim() || null,
-          customer_phone: phone.trim() || null,
-          customer_lat: arrival.position?.lat ?? null,
-          customer_lng: arrival.position?.lng ?? null,
-        })
-        .select("id, code")
-        .single();
-
-      if (orderError) throw orderError;
-      orderId = order.id;
-
-      // Prices are re-read from the live menu by prepare_order_item(), so a
-      // dish that just went out of stock or changed price fails here rather
-      // than becoming a bad order.
-      const { error: itemsError } = await supabase.from("order_items").insert(
-        lines.map((line) => ({
-          order_id: order.id,
+      // The database validates live menu values, prep time, opening hours and
+      // capacity, then creates the order and every line in one transaction.
+      // A failed checkout cannot leave an empty ticket in the kitchen queue.
+      const { data: created, error: createError } = await supabase.rpc("place_order", {
+        _restaurant: restaurant.id,
+        _arrival_mode: arrival.mode,
+        _arrival_minutes: arrivalMinutes,
+        _note: note.trim() || null,
+        _customer_phone: phone.trim() || null,
+        _customer_lat: arrival.position?.lat ?? null,
+        _customer_lng: arrival.position?.lng ?? null,
+        _items: lines.map((line) => ({
           menu_item_id: line.menuItemId,
-          name: line.name,
-          unit_price: line.unitPrice,
-          prep_minutes: line.prepMinutes,
           qty: line.qty,
         })),
-      );
+      });
 
-      if (itemsError) throw itemsError;
+      if (createError) throw createError;
+      const order = created?.[0];
+      if (!order) throw new Error("The order could not be created. Please try again.");
 
       clear();
       toast.success(`${t("order.code", { code: order.code })} — ${t("status.pending")}`);
       navigate({ to: "/orders" });
     } catch (err) {
-      // An order row without lines would sit in the kitchen's queue as an
-      // empty ticket. Cancelling it is the one transition a customer is
-      // allowed to make on a pending order, so this always succeeds.
-      if (orderId) {
-        await supabase
-          .from("orders")
-          .update({ status: "cancelled", cancel_reason: "Could not be completed" })
-          .eq("id", orderId);
-      }
-      // Someone took the last slot between the check and the insert. The
-      // trigger is the authority, so surface its answer rather than a
-      // generic failure.
+      // The transactional RPC is authoritative: if another customer claims
+      // the last slot while this checkout is waiting, offer its latest advice.
       if (isKitchenFullError(err)) {
         const slot = await checkKitchenSlot(restaurant.id, prepMinutes, arrivalMinutes);
         setSlotConflict({ suggestedMinutes: slot?.suggestedMinutes ?? null });

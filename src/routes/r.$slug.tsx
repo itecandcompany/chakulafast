@@ -92,6 +92,14 @@ function RestaurantPage() {
         ]);
 
         if (cancelled) return;
+
+        // Promise.all resolves even when an individual Supabase query returns
+        // { error }. Treat failed menu/hours/open/review requests as a real
+        // page-load failure instead of presenting a half-empty restaurant as
+        // if it had no menu or reviews.
+        const secondaryError = menuRes.error ?? hoursRes.error ?? openRes.error ?? reviewRes.error;
+        if (secondaryError) throw secondaryError;
+
         setMenu(menuRes.data ?? []);
         setHours(normalizeWeek((hoursRes.data ?? []) as DayHours[]));
         setIsOpen(Boolean(openRes.data));
@@ -107,6 +115,68 @@ function RestaurantPage() {
       cancelled = true;
     };
   }, [slug]);
+
+  const restaurantId = restaurant?.id;
+
+  // The restaurant page can stay open on a customer's phone for a long time.
+  // Keep the live open badge and accepting-orders state fresh when hours are
+  // edited or the kitchen pauses orders, and refresh the clock-based badge
+  // once a minute / when the customer returns to the tab.
+  useEffect(() => {
+    if (!restaurantId) return;
+    let cancelled = false;
+
+    const refreshOpen = async () => {
+      const { data, error: openError } = await supabase.rpc("is_restaurant_open", {
+        _restaurant_id: restaurantId,
+      });
+      if (!cancelled && !openError) setIsOpen(Boolean(data));
+    };
+
+    const channel = supabase
+      .channel(`restaurant-public-${restaurantId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "restaurants",
+          filter: `id=eq.${restaurantId}`,
+        },
+        (payload) => {
+          if (!cancelled) {
+            setRestaurant((current) =>
+              current ? { ...current, ...(payload.new as Partial<Restaurant>) } : current,
+            );
+          }
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "restaurant_hours",
+          filter: `restaurant_id=eq.${restaurantId}`,
+        },
+        () => void refreshOpen(),
+      )
+      .subscribe();
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void refreshOpen();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    const interval = window.setInterval(() => void refreshOpen(), 60_000);
+    void refreshOpen();
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      supabase.removeChannel(channel);
+    };
+  }, [restaurantId]);
 
   const distanceKm = useMemo(() => {
     if (!restaurant || !locationCtx.position) return null;

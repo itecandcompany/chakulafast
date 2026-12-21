@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { formatClock } from "@/lib/hours";
 
 export type KitchenSlot = {
   available: boolean;
@@ -45,7 +46,14 @@ export async function checkKitchenSlot(
 
 /** The database raises this when the last slot went to someone else mid-checkout. */
 export function isKitchenFullError(err: unknown): boolean {
-  const message = err instanceof Error ? err.message : String(err ?? "");
+  const message =
+    err && typeof err === "object" && "message" in err
+      ? String((err as { message?: unknown }).message ?? "")
+      : err instanceof Error
+        ? err.message
+        : typeof err === "string"
+          ? err
+          : "";
   return message.includes("KITCHEN_FULL");
 }
 
@@ -57,5 +65,5 @@ export function isKitchenFullError(err: unknown): boolean {
  */
 export function arrivalClock(minutesFromNow: number): string {
   const at = new Date(Date.now() + minutesFromNow * 60_000);
-  return at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatClock(at);
 }

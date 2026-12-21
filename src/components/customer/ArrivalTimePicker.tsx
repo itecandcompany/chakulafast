@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LocateFixed, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useT } from "@/lib/i18n";
 import { estimateTravelMinutes, formatKm, getCurrentPosition } from "@/lib/geo";
 import { formatClock } from "@/lib/hours";
@@ -12,7 +13,7 @@ export type ArrivalChoice = {
   position: { lat: number; lng: number } | null;
 };
 
-const QUICK_MINUTES = [0, 5, 10, 15, 20, 30, 45, 60];
+const QUICK_MINUTES = [5, 10, 15, 20, 30, 45, 60];
 
 /**
  * The whole point of the app, as one control.
@@ -38,6 +39,23 @@ export default function ArrivalTimePicker({
   const [locating, setLocating] = useState(false);
   const [estimate, setEstimate] = useState<{ minutes: number; km: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [customMinutes, setCustomMinutes] = useState(String(value.minutes));
+  const minimumMinutes = Math.max(1, prepMinutes);
+
+  useEffect(() => {
+    setCustomMinutes(String(value.minutes));
+  }, [value.minutes]);
+
+  const applyCustomTime = () => {
+    const minutes = Number(customMinutes);
+    if (!Number.isInteger(minutes) || minutes < minimumMinutes || minutes > 240) {
+      setError(t("arrival.minimumLead", { count: minimumMinutes }));
+      return;
+    }
+    setError(null);
+    setEstimate(null);
+    onChange({ mode: "manual", minutes, position: null });
+  };
 
   const useMyLocation = async () => {
     setLocating(true);
@@ -50,6 +68,10 @@ export default function ArrivalTimePicker({
       }
       const { minutes, km } = await estimateTravelMinutes(position, destination);
       setEstimate({ minutes, km });
+      if (minutes < minimumMinutes) {
+        setError(t("arrival.gpsTooSoon", { count: minimumMinutes }));
+        return;
+      }
       onChange({ mode: "gps", minutes, position });
     } catch {
       setError(t("arrival.gpsFailed"));
@@ -75,6 +97,7 @@ export default function ArrivalTimePicker({
               key={minutes}
               type="button"
               aria-pressed={active}
+              disabled={minutes < minimumMinutes}
               onClick={() => {
                 setEstimate(null);
                 setError(null);
@@ -84,13 +107,48 @@ export default function ArrivalTimePicker({
                 active
                   ? "border-primary bg-primary text-primary-foreground"
                   : "bg-background hover:bg-muted"
-              }`}
+              } disabled:cursor-not-allowed disabled:opacity-35`}
             >
-              {minutes === 0 ? t("arrival.now") : t("arrival.inMinutes", { count: minutes })}
+              {t("arrival.inMinutes", { count: minutes })}
             </button>
           );
         })}
       </div>
+
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+        <div className="min-w-0">
+          <label htmlFor="arrival-custom-minutes" className="mb-1.5 block text-sm font-medium">
+            {t("arrival.customMinutes")}
+          </label>
+          <Input
+            id="arrival-custom-minutes"
+            type="number"
+            inputMode="numeric"
+            min={minimumMinutes}
+            max={240}
+            step={1}
+            value={customMinutes}
+            onChange={(event) => setCustomMinutes(event.target.value)}
+            aria-describedby="arrival-minimum-hint"
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10"
+          onClick={applyCustomTime}
+          disabled={
+            !Number.isInteger(Number(customMinutes)) ||
+            Number(customMinutes) < minimumMinutes ||
+            Number(customMinutes) > 240
+          }
+        >
+          {t("arrival.setCustom")}
+        </Button>
+      </div>
+      <p id="arrival-minimum-hint" className="mt-1.5 text-xs text-muted-foreground">
+        {t("arrival.minimumLead", { count: minimumMinutes })}
+      </p>
 
       <Button
         type="button"
