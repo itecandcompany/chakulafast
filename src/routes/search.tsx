@@ -168,7 +168,14 @@ function SearchPage() {
   const mapRestaurants: MapRestaurant[] = useMemo(() => {
     const seen = new Map<string, MapRestaurant>();
     for (const dish of results ?? []) {
-      if (seen.has(dish.restaurant_id)) continue;
+      const existing = seen.get(dish.restaurant_id);
+      if (existing) {
+        // A restaurant can contribute several matching dishes. The pin must
+        // show its cheapest matching dish, not whichever result happened to
+        // sort first (which could be distance, rating or prep time).
+        existing.min_price = Math.min(existing.min_price ?? Number(dish.price), Number(dish.price));
+        continue;
+      }
       seen.set(dish.restaurant_id, {
         id: dish.restaurant_id,
         name: dish.restaurant_name,
@@ -177,7 +184,7 @@ function SearchPage() {
         lng: dish.lng,
         is_open: dish.is_open,
         distance_km: dish.distance_km,
-        min_price: dish.price,
+        min_price: Number(dish.price),
       });
     }
     return [...seen.values()];
@@ -305,7 +312,34 @@ function SearchPage() {
           <p className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
         )}
 
-        {view === "map" && results !== null && (
+        {view === "map" && results === null && (
+          <div className="space-y-3" aria-label="Loading map results" aria-busy="true">
+            <Skeleton className="h-[420px] w-full rounded-2xl" />
+            <p className="text-center text-xs text-muted-foreground">{t("common.loading")}</p>
+          </div>
+        )}
+
+        {view === "map" && results?.length === 0 && !error && (
+          <div className="rounded-2xl border border-dashed p-8 text-center">
+            <p className="font-medium">
+              {towns.length === 0 ? t("empty.noRestaurantsYet") : t("search.noResults")}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {towns.length === 0 ? t("empty.noRestaurantsYetHint") : t("search.noResultsHint")}
+            </p>
+            {filters.maxKm != null && towns.length > 0 && (
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={() => applyFilters({ ...filters, maxKm: null })}
+              >
+                {t("filter.anyDistance")}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {view === "map" && results !== null && results.length > 0 && (
           <RestaurantMap
             center={[searchOrigin.lat, searchOrigin.lng]}
             restaurants={mapRestaurants}
@@ -325,7 +359,7 @@ function SearchPage() {
                 restaurant anywhere — a different situation from "your filters
                 matched nothing", and telling a customer to loosen filters that
                 were never the problem just makes the app look broken. */}
-            {results?.length === 0 && towns.length === 0 && (
+            {results?.length === 0 && !error && towns.length === 0 && (
               <div className="rounded-2xl border border-dashed p-8 text-center">
                 <p className="font-medium">{t("empty.noRestaurantsYet")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -334,7 +368,7 @@ function SearchPage() {
               </div>
             )}
 
-            {results?.length === 0 && towns.length > 0 && (
+            {results?.length === 0 && !error && towns.length > 0 && (
               <div className="rounded-2xl border border-dashed p-8 text-center">
                 <p className="font-medium">{t("search.noResults")}</p>
                 <p className="mt-1 text-sm text-muted-foreground">{t("search.noResultsHint")}</p>
