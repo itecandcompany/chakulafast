@@ -224,7 +224,12 @@ function AdminPayments() {
           {pendingQuery.error && (
             <div role="alert" className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
               <p>{toUserMessage(pendingQuery.error, "Couldn't load payments to verify.")}</p>
-              <Button variant="outline" size="sm" className="mt-2" onClick={() => void pendingQuery.refetch()}>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={() => void pendingQuery.refetch()}
+              >
                 Try again
               </Button>
             </div>
