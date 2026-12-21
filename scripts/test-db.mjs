@@ -1403,7 +1403,10 @@ const vendorComplete = await as(
   `update public.orders set status = 'completed'
    where id = '${journeyId}' returning status`,
 );
-check(vendorComplete.rows[0]?.status === "completed", "vendor can mark the order collected/completed");
+check(
+  vendorComplete.rows[0]?.status === "completed",
+  "vendor can mark the order collected/completed",
+);
 
 const customerCompleted = await as(
   "authenticated",
