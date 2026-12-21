@@ -1384,7 +1384,10 @@ const customerCooking = await as(
   customer.id,
   `select status from public.orders where id = '${journeyId}'`,
 );
-check(customerCooking.rows[0]?.status === "preparing", "customer sees the kitchen's live cooking status");
+check(
+  customerCooking.rows[0]?.status === "preparing",
+  "customer sees the kitchen's live cooking status",
+);
 
 const vendorReady = await as(
   "authenticated",
