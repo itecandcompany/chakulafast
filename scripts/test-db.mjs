@@ -1338,8 +1338,7 @@ const customerPending = await as(
   `select status, total from public.orders where id = '${journeyId}'`,
 );
 check(
-  customerPending.rows[0]?.status === "pending" &&
-    Number(customerPending.rows[0]?.total) === 9500,
+  customerPending.rows[0]?.status === "pending" && Number(customerPending.rows[0]?.total) === 9500,
   "customer sees the newly placed order and its server-calculated total",
 );
 
