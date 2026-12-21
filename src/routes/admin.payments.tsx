@@ -305,12 +305,13 @@ function AdminPayments() {
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busyId !== null}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmReject}
+            <Button
+              variant="destructive"
+              onClick={() => void confirmReject()}
               disabled={!rejecting || busyId !== null || rejectNote.trim().length > 280}
             >
               {busyId === rejecting?.id ? "Rejecting…" : "Reject payment"}
-            </AlertDialogAction>
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
