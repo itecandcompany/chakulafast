@@ -52,6 +52,19 @@ type Restaurant = Database["public"]["Tables"]["restaurants"]["Row"];
 
 const STATUS_FILTERS = ["all", "pending_payment", "active", "suspended", "rejected"] as const;
 
+function getModerationTitle(
+  moderation: { restaurant: Restaurant; status: RestaurantStatus } | null,
+): string {
+  if (!moderation) return "Update restaurant listing";
+  const { restaurant, status } = moderation;
+  if (status === "active") {
+    const action = restaurant.status === "pending_payment" ? "Publish" : "Restore";
+    return `${action} “${restaurant.name}”?`;
+  }
+  const action = status === "suspended" ? "Suspend" : "Reject";
+  return `${action} “${restaurant.name}”?`;
+}
+
 function AdminRestaurants() {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
@@ -385,13 +398,7 @@ function AdminRestaurants() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {moderating?.status === "active"
-                ? moderating.restaurant.status === "pending_payment"
-                  ? `Publish “${moderating.restaurant.name}”?`
-                  : `Restore “${moderating.restaurant.name}”?`
-                : `${moderating?.status === "suspended" ? "Suspend" : "Reject"} “${moderating?.restaurant.name}”?`}
-            </AlertDialogTitle>
+            <AlertDialogTitle>{getModerationTitle(moderating)}</AlertDialogTitle>
             <AlertDialogDescription>
               Add a note to the admin activity log. The restaurant owner can see the reason when
               a listing is suspended or rejected.
