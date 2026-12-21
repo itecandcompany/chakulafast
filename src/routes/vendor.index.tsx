@@ -11,6 +11,7 @@ import OrderTicket, { type VendorOrder } from "@/components/vendor/OrderTicket";
 import { supabase } from "@/integrations/supabase/client";
 import { toUserMessage } from "@/lib/errorMessages";
 import { formatTsh } from "@/lib/geo";
+import { formatClock } from "@/lib/hours";
 import { isLive, ticketUrgency, type OrderStatus } from "@/lib/orderStatus";
 import {
   playAlertChime,
@@ -74,9 +75,7 @@ function VendorOrders() {
       playAlertChime();
       showNotification(
         `New pre-order ${order.code}`,
-        `${order.order_items.length} item(s) · arrives ${new Date(
-          order.expected_arrival_at,
-        ).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+        `${order.order_items.length} item(s) · arrives ${formatClock(order.expected_arrival_at)}`,
         order.id,
       );
     }
