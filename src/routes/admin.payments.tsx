@@ -100,9 +100,7 @@ function AdminPayments() {
   };
 
   const beginReject = (payment: Payment) => {
-    setRejectNote(
-      "Transaction reference not found on the till statement",
-    );
+    setRejectNote("Transaction reference not found on the till statement");
     setRejecting(payment);
   };
 
