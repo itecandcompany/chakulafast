@@ -24,7 +24,6 @@ import {
 } from "@/components/ui/select";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -67,7 +66,7 @@ function AdminRestaurants() {
     setPage(0);
   }, [debouncedQuery, statusFilter]);
 
-  const { data, isPending, isFetching, error } = useQuery({
+  const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: qk.adminRestaurants(filters),
     queryFn: () => fetchAdminRestaurants(filters),
     placeholderData: (prev) => prev,
@@ -150,17 +149,21 @@ function AdminRestaurants() {
   };
 
   const confirmDelete = async () => {
-    if (!deleting) return;
+    if (!deleting || busyId !== null) return;
+    const target = deleting;
+    setBusyId(target.id);
     try {
       assertServerFnOk(
-        await adminDeleteRestaurant({ data: { restaurantId: deleting.id } }),
+        await adminDeleteRestaurant({ data: { restaurantId: target.id } }),
         "delete that listing",
       );
-      toast.success(`${deleting.name} deleted`);
+      toast.success(`${target.name} deleted`);
       setDeleting(null);
       await load();
     } catch (err) {
       toast.error(toUserMessage(err, "Couldn't delete that listing."));
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -207,9 +210,15 @@ function AdminRestaurants() {
       </div>
 
       {error && (
-        <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
-          {toUserMessage(error, "Couldn't load restaurants.")}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <span>{toUserMessage(error, "Couldn't load restaurants.")}</span>
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            Try again
+          </Button>
+        </div>
       )}
 
       {isPending && (
@@ -220,7 +229,7 @@ function AdminRestaurants() {
         </div>
       )}
 
-      {!isPending && restaurants.length === 0 && (
+      {!isPending && !error && restaurants.length === 0 && (
         <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           No restaurants match those filters.
         </p>
@@ -339,7 +348,7 @@ function AdminRestaurants() {
         ))}
       </div>
 
-      {!isPending && (
+      {!isPending && !error && (
         <Paginator
           page={page}
           total={total}
@@ -349,7 +358,10 @@ function AdminRestaurants() {
         />
       )}
 
-      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && busyId === null && setDeleting(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete “{deleting?.name}”?</AlertDialogTitle>
@@ -360,8 +372,14 @@ function AdminRestaurants() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>Delete</AlertDialogAction>
+            <AlertDialogCancel disabled={busyId !== null}>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              onClick={() => void confirmDelete()}
+              disabled={busyId !== null}
+            >
+              {busyId === deleting?.id ? "Deleting…" : "Delete"}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
