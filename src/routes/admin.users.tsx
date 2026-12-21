@@ -53,7 +53,7 @@ function AdminUsers() {
     setPage(0);
   }, [debouncedQuery, roleFilter]);
 
-  const { data, isPending, isFetching, error } = useQuery({
+  const { data, isPending, isFetching, error, refetch } = useQuery({
     queryKey: qk.adminUsers(filters),
     queryFn: () => fetchAdminUsers(filters),
     placeholderData: (prev) => prev,
@@ -137,9 +137,15 @@ function AdminUsers() {
       </div>
 
       {error && (
-        <p className="rounded-xl bg-destructive/10 p-3 text-sm text-destructive">
-          {toUserMessage(error, "Couldn't load users.")}
-        </p>
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <span>{toUserMessage(error, "Couldn't load users.")}</span>
+          <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
+            Try again
+          </Button>
+        </div>
       )}
 
       {isPending && (
@@ -150,7 +156,7 @@ function AdminUsers() {
         </div>
       )}
 
-      {!isPending && profiles.length === 0 && (
+      {!isPending && !error && profiles.length === 0 && (
         <p className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground">
           No users match those filters.
         </p>
@@ -231,7 +237,7 @@ function AdminUsers() {
         })}
       </div>
 
-      {!isPending && (
+      {!isPending && !error && (
         <Paginator
           page={page}
           total={total}
